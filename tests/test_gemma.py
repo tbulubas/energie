@@ -29,8 +29,8 @@ class FakeResponse:
 
 
 def test_digits_value():
-    assert gemma.digits_value("084768", "2") == 84768.2
-    assert gemma.digits_value("15014", "350") == 15014.35
+    assert gemma.digits_value("041237", "5") == 41237.5
+    assert gemma.digits_value("12031", "470") == 12031.47
     assert gemma.digits_value("0 8 4", "") == 84.0
 
 
@@ -52,14 +52,14 @@ def test_read_meter_two_passes(monkeypatch):
         props = json["format"]["properties"]
         if "box_2d" in props:                       # Gemma's order: [ymin, xmin, ymax, xmax]
             return FakeResponse({"meter": "gas", "box_2d": [300, 100, 400, 700]})
-        return FakeResponse({"meter": "gas", "digits": "15014 350", "rolling": False})
+        return FakeResponse({"meter": "gas", "digits": "12031 470", "rolling": False})
 
     monkeypatch.setattr(gemma.requests, "post", post)
     r = gemma.read_meter(png(1200, 900))
     # all digits in one row; the decimal point comes from the meter's number of red drums
-    assert r["value"] == 15014.35 and (r["black_digits"], r["red_digits"]) == ("15014", "350")
+    assert r["value"] == 12031.47 and (r["black_digits"], r["red_digits"]) == ("12031", "470")
     assert r["two_pass"] and len(sent) == 2
-    assert gemma.read_meter(png(1200, 900), decimals={"gas": 2})["value"] == 150143.5
+    assert gemma.read_meter(png(1200, 900), decimals={"gas": 2})["value"] == 120314.7
     # no thinking: it can fill the context and leave the answer empty
     assert all(m["messages"][0]["images"] and m["options"]["temperature"] == 0 and m["think"] is False for m in sent)
     assert "probably the gas meter" in sent[1]["messages"][0]["content"]
