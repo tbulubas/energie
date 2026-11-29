@@ -300,7 +300,13 @@ async function loadOverview() {
   $('#kCov').textContent = k.coverage==null ? '–' : Math.round(k.coverage*100)+' %';
   $('#kCovSub').textContent = k.unmetered==null ? '' : t('cov_sub', {kwh: nf(k.unmetered)});
   $('#kGas').textContent = k.gas_m3_day==null ? '–' : `${nf(k.gas_m3_day,2)} ${t('m3_day')}`;
-  $('#kGasSub').textContent = k.gas_kwh_day==null ? '' : t('gas_sub', {kwh: nf(k.gas_kwh_day)});
+  // gas: kWh, then the cost per day and month at today's price, so far and over the last week
+  const gc = ov.gas_cost || {};
+  $('#kGasSub').textContent = k.gas_kwh_day==null ? '' : [
+    t('gas_sub', {kwh: nf(k.gas_kwh_day)}),
+    gc.overall ? t('gas_cost', {eur_day: nf(gc.overall.eur_day, 2), eur_month: nf(gc.overall.eur_month, 0)}) : '',
+    gc.recent ? t('gas_cost_recent', {days: nf(gc.recent.days, 0), eur_day: nf(gc.recent.eur_day, 2), eur_month: nf(gc.recent.eur_month, 0)}) : '',
+    gc.placeholder ? t('adv_placeholder') : ''].filter(Boolean).join(' · ');
   $('#kDays').textContent = k.days==null ? '–' : t('days', {n: nf(k.days)});
   $('#kDaysSub').textContent = k.from ? `${fmtVal(k.from)} – ${fmtVal(k.to)}` : '';
   $('#insights').innerHTML = ov.insights.length ? ov.insights.map(i => `<li>${esc(coded('in_', i))}</li>`).join('')

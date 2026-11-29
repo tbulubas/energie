@@ -121,6 +121,7 @@ def overview():
         gas = A.gas_intervals(con, p)
         found = A.insights(con, p)
         outlook = A.cost_outlook(con, p)
+        gas_cost = A.gas_cost(con, p)
     finally:
         con.close()
     el, gs = sm["electricity"], sm["gas"]
@@ -139,6 +140,7 @@ def overview():
         "insights": found,
         "gas_kwh_per_m3": p.gas_kwh_per_m3,
         "outlook": outlook,
+        "gas_cost": gas_cost,
     }
 
 

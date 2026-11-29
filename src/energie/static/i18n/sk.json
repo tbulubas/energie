@@ -24,6 +24,8 @@
   "el_sub": "≈ {kwh_year} kWh/rok · ~{eur} €",
   "cov_sub": "nemerané ~{kwh} kWh/deň",
   "gas_sub": "≈ {kwh} kWh/deň",
+  "gas_cost": "~{eur_day} €/deň, ~{eur_month} €/mes. doteraz",
+  "gas_cost_recent": "posledných {days} dní: ~{eur_day} €/deň, ~{eur_month} €/mes.",
   "days": "{n} dní",
   "findings": "Zistenia",
   "findings_hint": "Vypočítané z dát, bez AI",

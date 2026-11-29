@@ -55,6 +55,27 @@ def test_gas_is_not_turned_into_a_year_from_a_few_weeks(con):
     assert list(A.cost_outlook(con, prices(con))) == ["electricity"]
 
 
+def test_gas_cost_per_day_so_far_and_last_week(con):
+    from datetime import date
+
+    from energie import db
+    db.set_setting(con, "gas_correction_factor", "1.0")
+    db.set_setting(con, "gas_calorific_value", "10.0")               # 1 m3 = 10 kWh
+    db.put_tariff(con, "gas", "2026-01-01", 0.10, 36.5 / 12)        # 0.10 EUR/kWh, 0.10 EUR/day standing charge
+    assert A.gas_cost(con, prices(con), date(2026, 6, 1)) == {}
+    # 1 m3/day in October, then a gap, then 3 m3/day for a week in November
+    add_readings(con, "gas", [("2026-10-01 07:00", 100.0), ("2026-10-11 07:00", 110.0),
+                              ("2026-11-20 08:00", 150.0), ("2026-11-27 07:00", 171.0)])
+    c = A.gas_cost(con, prices(con), date(2026, 11, 27))
+    assert c["placeholder"] is False
+    assert c["overall"]["kwh_day"] == pytest.approx(71.0 / 57 * 10, rel=1e-3)
+    r = c["recent"]                                                  # from the reading within the last week
+    assert r["days"] == pytest.approx(7 - 1 / 24) and r["kwh_day"] == pytest.approx(21 / r["days"] * 10)
+    assert r["eur_day"] == pytest.approx(r["kwh_day"] * 0.10 + 0.10) and r["eur_month"] == pytest.approx(r["eur_day"] * 365 / 12)
+    # readings a month apart: no "last week"
+    assert A.recent_rate(con, "electricity") == {}
+
+
 def test_gas_kwh_uses_the_bill_factors(con):
     from energie import db
     db.set_setting(con, "gas_correction_factor", "0.95")

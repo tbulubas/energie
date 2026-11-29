@@ -24,6 +24,8 @@
   "el_sub": "≈ {kwh_year} kWh/year · ~€{eur}",
   "cov_sub": "unmetered ~{kwh} kWh/day",
   "gas_sub": "≈ {kwh} kWh/day",
+  "gas_cost": "~{eur_day} €/day, ~{eur_month} €/month so far",
+  "gas_cost_recent": "last {days} days: ~{eur_day} €/day, ~{eur_month} €/month",
   "days": "{n} days",
   "findings": "Findings",
   "findings_hint": "Computed from the data, no AI",

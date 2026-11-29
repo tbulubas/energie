@@ -74,6 +74,21 @@ def meter_intervals(con: sqlite3.Connection, meter: str) -> pd.DataFrame:
     return out
 
 
+def recent_rate(con: sqlite3.Connection, meter: str, days: float = 7, min_days: float = 3) -> dict:
+    """The rate over about the last `days` before the newest reading: from the oldest reading within
+    that window (half a day of slack, as readings are taken at slightly different times) to the
+    newest; {} when they are less than `min_days` apart (a gap in the readings)."""
+    df = readings(con, meter)
+    if len(df) < 2:
+        return {}
+    end = df.iloc[-1]
+    start = df[df["ts"] >= end["ts"] - pd.Timedelta(days=days + 0.5)].iloc[0]
+    span = (end["ts"] - start["ts"]).total_seconds() / 86400
+    if span < min_days:
+        return {}
+    return {"from": start["ts"], "to": end["ts"], "days": span, "per_day": (end["value"] - start["value"]) / span}
+
+
 def overall_rate(con: sqlite3.Connection, meter: str) -> dict:
     df = readings(con, meter)
     if len(df) < 2:
@@ -173,6 +188,23 @@ def summary(con: sqlite3.Connection, p: Prices) -> dict:
         "unmetered_mean_kwh": cov["unmetered_kwh"].mean() if len(cov) else None,
         "electricity_eur_year": el["per_year"] * p.electricity_eur_kwh + 12 * base if el else None,
     }
+
+
+def gas_cost(con: sqlite3.Connection, p: Prices, day: date | None = None) -> dict:
+    """What gas costs per day and per month at today's price, at the rate so far and at the rate of
+    the last week: no yearly figure (heating), but how the current season compares to the advance."""
+    t = tariff_at(con, "gas", day)
+
+    def cost(m3_day: float) -> dict:
+        kwh = m3_day * p.gas_kwh_per_m3
+        eur = kwh * t["energy_eur_kwh"] + t["base_eur_month"] * 12 / 365
+        return {"kwh_day": kwh, "eur_day": eur, "eur_month": eur * 365 / 12}
+
+    overall, recent = overall_rate(con, "gas"), recent_rate(con, "gas")
+    if not overall:
+        return {}
+    return {"placeholder": t["placeholder"], "overall": cost(overall["per_day"]) | {"days": overall["days"]},
+            "recent": (cost(recent["per_day"]) | {"days": recent["days"]}) if recent else None}
 
 
 # a yearly estimate needs this many days of readings: electricity runs much the same all year,
