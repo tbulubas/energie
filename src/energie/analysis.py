@@ -6,6 +6,7 @@ Gemma only gets the results and writes a commentary on them."""
 from __future__ import annotations
 
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import date
 
@@ -235,26 +236,93 @@ def cost_outlook(con: sqlite3.Connection, p: Prices, day: date | None = None) ->
 
 # ---------- collector data (cumulative counters) ----------
 
-def counter_hourly(con: sqlite3.Connection, days: int = 7) -> pd.DataFrame:
-    """kWh per hour and device from cumulative counters.
+# Energy per device and hour, summed by SQLite: the collector stores a sample per plug and minute
+# (half a million rows a month for a dozen plugs), far too many to load into pandas on a Pi. The
+# energy of a step is the difference to the previous sample of the same plug; a counter that drops
+# (plug restarted) starts again from 0, so then the new value is the increase. The first sample of
+# a plug in the window has no previous one and adds nothing (TOTAL() of NULL is 0), but it starts
+# the time covered. `first`/`last`: the first and last sample of that hour.
+HOURLY_SQL = """
+WITH s AS (
+    SELECT name, ts, total_wh,
+           total_wh - LAG(total_wh) OVER (PARTITION BY name ORDER BY ts) AS d
+    FROM shelly_counters
+    WHERE ts >= (SELECT datetime(MAX(ts), ?) FROM shelly_counters))
+SELECT substr(ts, 1, 13) AS hour, name,
+       TOTAL(CASE WHEN d < 0 THEN total_wh ELSE d END) / 1000.0 AS kwh,
+       MIN(ts) AS first, MAX(ts) AS last
+FROM s
+GROUP BY name, substr(ts, 1, 13)
+ORDER BY hour, name"""
 
-    A counter that drops (plug restarted) starts again from 0: the new value is the increase."""
-    df = pd.read_sql_query(
-        "SELECT ts, name, total_wh FROM shelly_counters WHERE ts >= "
-        "(SELECT datetime(MAX(ts), ?) FROM shelly_counters) ORDER BY name, ts", con, params=(f"-{days} days",))
-    if df.empty:
-        return pd.DataFrame(columns=["hour", "name", "kwh"])
-    df["ts"] = pd.to_datetime(df["ts"])
-    df["d"] = df.groupby("name")["total_wh"].diff()
-    df.loc[df["d"] < 0, "d"] = df["total_wh"]
-    df = df.dropna(subset=["d"])
-    df["hour"] = df["ts"].dt.floor("h")
-    return (df.groupby(["hour", "name"])["d"].sum() / 1000).rename("kwh").reset_index()
+
+# The hourly sums change only when new samples arrive (a sync every few minutes), but every page
+# load needs them and the query reads every sample: on a Pi, seconds for a month of data. So the
+# result is kept per database until its newest sample changes; the sync loop refreshes it ahead.
+_HOURS_CACHE: dict[str, tuple[str | None, int, pd.DataFrame]] = {}
+_HOURS_LOCK = threading.Lock()
 
 
-def base_load(con: sqlite3.Connection, days: int = 7) -> pd.DataFrame:
+def counter_hours(con: sqlite3.Connection, days: int = 7) -> pd.DataFrame:
+    """kWh per hour and device over the last `days` before the newest sample, with the first and
+    last sample of each hour."""
+    read_days = max(days, COST_DAYS)              # one cached read serves every shorter window
+    newest = con.execute("SELECT MAX(ts) FROM shelly_counters").fetchone()[0]
+    key = str(db.DB_PATH)
+    with _HOURS_LOCK:
+        hit = _HOURS_CACHE.get(key)
+        if hit and hit[0] == newest and hit[1] >= read_days:
+            return last_days(hit[2], days).copy()
+        df = pd.read_sql_query(HOURLY_SQL, con, params=(f"-{read_days} days",))
+        df["hour"] = pd.to_datetime(df["hour"] + ":00:00")
+        df["first"], df["last"] = pd.to_datetime(df["first"]), pd.to_datetime(df["last"])
+        _HOURS_CACHE[key] = (newest, read_days, df)
+    return last_days(df, days).copy()
+
+
+def last_days(hours: pd.DataFrame, days: int) -> pd.DataFrame:
+    """The rows of `counter_hours()` within the last `days` (a shorter window from a longer read)."""
+    if hours.empty:
+        return hours
+    return hours[hours["last"] >= hours["last"].max() - pd.Timedelta(days=days)]
+
+
+def counter_hourly(con: sqlite3.Connection, days: int = 7, hours: pd.DataFrame | None = None) -> pd.DataFrame:
+    """kWh per hour and device from cumulative counters."""
+    h = counter_hours(con, days) if hours is None else last_days(hours, days)
+    return h[["hour", "name", "kwh"]].reset_index(drop=True)
+
+
+# the cost per device rests on the last 30 days of the collector (or all of it, if less)
+COST_DAYS = 30
+COST_COLS = ["name", "days", "kwh_day", "avg_w", "base_w", "eur_day", "eur_month", "eur_year", "base_eur_year"]
+
+
+def device_costs(con: sqlite3.Connection, p: Prices, days: int = COST_DAYS, min_days: float = 1,
+                 hours: pd.DataFrame | None = None) -> pd.DataFrame:
+    """What each plug costs per day, month and year at today's price, extrapolated from its
+    counter over the last `days`; and what its night base load alone costs a year (what switching
+    it off when unused, or a frugal replacement, could save at most). Devices with less than
+    `min_days` of data are left out. `hours`: a `counter_hours()` read covering at least `days`."""
+    h = counter_hours(con, days) if hours is None else last_days(hours, days)
+    if h.empty:
+        return pd.DataFrame(columns=COST_COLS)
+    g = h.groupby("name").agg(first=("first", "min"), last=("last", "max"), kwh=("kwh", "sum")).reset_index()
+    g["days"] = (g["last"] - g["first"]).dt.total_seconds() / 86400
+    g = g[g["days"] >= min_days].copy()
+    g["kwh_day"] = g["kwh"] / g["days"]
+    g["avg_w"] = g["kwh_day"] * 1000 / 24
+    g = g.merge(base_load(con, days, hours=h), on="name", how="left")
+    g["eur_day"] = g["kwh_day"] * p.electricity_eur_kwh
+    g["eur_month"] = g["eur_day"] * 365 / 12
+    g["eur_year"] = g["eur_day"] * 365
+    g["base_eur_year"] = g["base_w"] * 24 * 365 / 1000 * p.electricity_eur_kwh
+    return g.sort_values("eur_year", ascending=False).reset_index(drop=True)[COST_COLS]
+
+
+def base_load(con: sqlite3.Connection, days: int = 7, hours: pd.DataFrame | None = None) -> pd.DataFrame:
     """Night base load (01:00-05:00) per device in W: what runs while nobody uses anything."""
-    h = counter_hourly(con, days)
+    h = counter_hourly(con, days, hours)
     if h.empty:
         return pd.DataFrame(columns=["name", "base_w"])
     night = h[h["hour"].dt.hour.between(1, 4)]

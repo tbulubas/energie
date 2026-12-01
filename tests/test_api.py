@@ -20,7 +20,8 @@ def test_empty_app_answers(client):
     assert s["gemma"] is False and s["pending"] == 0 and s["new_meter"] == 0
     ov = client.get("/api/overview").json()
     assert ov["kpi"]["el_per_day"] is None and ov["insights"] == [] and ov["electricity"] == []
-    assert client.get("/api/devices").json() == {"stats": [], "hourly": [], "base": []}
+    d = client.get("/api/devices").json()
+    assert d["stats"] == d["hourly"] == d["base"] == d["costs"] == [] and d["price"]["placeholder"] is True
 
 
 def test_readings_crud_with_warnings(client):

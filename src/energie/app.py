@@ -46,6 +46,7 @@ def _sync_loop(stop: threading.Event) -> None:
                     url = db.get_setting(con, "collector_url")
                     if url:
                         print("[sync]", sync.sync(con, url))
+                    A.counter_hours(con)        # sum the new samples per hour now, not on a page load
                 finally:
                     con.close()
         except Exception as e:  # noqa: BLE001 - the collector may be off
@@ -168,11 +169,15 @@ def devices(days: int = 7):
     try:
         p = A.Prices.from_db(con)
         stats = A.device_stats(con, p)
-        hourly = A.counter_hourly(con, days)
-        base = A.base_load(con, days)
+        hours = A.counter_hours(con, max(days, A.COST_DAYS))   # one read for the charts and the costs
+        hourly = A.counter_hourly(con, days, hours)
+        base = A.base_load(con, days, hours)
+        costs = A.device_costs(con, p, hours=hours)
+        price = A.tariff_at(con, "electricity")
     finally:
         con.close()
-    return {"stats": _records(stats), "hourly": _records(hourly), "base": _records(base)}
+    return {"stats": _records(stats), "hourly": _records(hourly), "base": _records(base),
+            "costs": _records(costs), "price": price}
 
 
 # ---------- Readings ----------

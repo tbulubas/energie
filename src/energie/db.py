@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS shelly_counters (
     PRIMARY KEY (ts, name)
 );
 CREATE INDEX IF NOT EXISTS idx_counters_name_ts ON shelly_counters(name, ts);
+CREATE INDEX IF NOT EXISTS idx_counters_ts ON shelly_counters(ts);   -- MAX(ts) and "the last N days"
 
 -- Gemma results waiting for review
 CREATE TABLE IF NOT EXISTS pending_reads (

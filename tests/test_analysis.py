@@ -127,3 +127,36 @@ def test_counter_reset_is_an_increase_from_zero(con):
     con.commit()
     h = A.counter_hourly(con).set_index("hour")["kwh"]
     assert h.iloc[0] == pytest.approx(0.052) and h.iloc[1] == pytest.approx(0.038)
+
+
+def test_hourly_sums_are_kept_until_new_samples_arrive(con):
+    add = lambda rows: (con.executemany("INSERT INTO shelly_counters(ts,name,total_wh) VALUES(?,?,?)", rows), con.commit())
+    add([("2026-05-01 10:00:00", "Fridge", 0), ("2026-05-01 10:30:00", "Fridge", 30)])
+    assert A.counter_hourly(con)["kwh"].sum() == pytest.approx(0.030)
+    add([("2026-05-01 11:30:00", "Fridge", 90)])                    # a newer sample: summed again
+    assert A.counter_hourly(con)["kwh"].sum() == pytest.approx(0.090)
+
+
+def test_device_cost_per_day_month_and_year(con):
+    from datetime import datetime, timedelta
+
+    from energie import db
+    db.put_tariff(con, "electricity", "2000-01-01", 0.40, 10.0)
+    start = datetime(2026, 5, 1)
+    rows, lamp = [], 0.0
+    for h in range(4 * 24 + 1):                 # 4 days, a sample per hour
+        t = start + timedelta(hours=h)
+        rows.append((f"{t:%Y-%m-%d %H:%M:%S}", "Freezer", 50.0 * h))   # 50 W all the time: 1.2 kWh a day
+        if h and t.hour > 18:                   # 100 W in the evening, 18:00-23:00: 0.5 kWh a day
+            lamp += 100.0
+        rows.append((f"{t:%Y-%m-%d %H:%M:%S}", "Lamp", lamp))
+    rows.append(("2026-05-05 00:00:00", "New plug", 0.0))   # less than a day: left out
+    con.executemany("INSERT INTO shelly_counters(ts,name,total_wh) VALUES(?,?,?)", rows)
+    con.commit()
+    c = A.device_costs(con, prices(con)).set_index("name")
+    assert list(c.index) == ["Freezer", "Lamp"]                # most expensive first
+    f = c.loc["Freezer"]
+    assert f["days"] == pytest.approx(4) and f["kwh_day"] == pytest.approx(1.2) and f["avg_w"] == pytest.approx(50)
+    assert f["eur_day"] == pytest.approx(0.48) and f["eur_month"] == pytest.approx(0.48 * 365 / 12)
+    assert f["eur_year"] == pytest.approx(0.48 * 365)          # the energy price only, no standing charge
+    assert f["base_w"] == pytest.approx(50) and f["base_eur_year"] == pytest.approx(50 * 8.76 * 0.40)

@@ -118,8 +118,11 @@
 </section>
 
 <section id="tab-devices" class="hidden">
-  <div class="card"><h2 data-i18n="dev_year_title"></h2><p class="hint" data-i18n="dev_year_hint"></p>
-    <div class="chartbox" style="height:320px"><canvas id="devChart"></canvas></div></div>
+  <!-- what each plug costs: the chart per year, the table per day, month and year -->
+  <div class="card"><h2 data-i18n="dev_year_title"></h2><p class="hint" id="devHint"></p>
+    <div class="chartbox" style="height:320px"><canvas id="devChart"></canvas></div>
+    <h3 class="subhead" data-i18n="table_title"></h3><p class="hint" data-i18n="cost_base_hint"></p>
+    <div class="scroll"><table id="devTable"></table></div></div>
   <div class="card"><h2 data-i18n="hourly_title"></h2>
     <div class="toolbar" style="margin:8px 0">
       <select id="hourDays"><option value="2"></option><option value="7" selected></option><option value="30"></option></select>
@@ -129,7 +132,6 @@
     <div class="chartbox" style="height:340px"><canvas id="hourChart"></canvas></div>
     <h3 class="subhead" data-i18n="daily_title"></h3><p class="hint" data-i18n="daily_hint"></p>
     <div class="chartbox"><canvas id="dayChart"></canvas></div></div>
-  <div class="card"><h2 data-i18n="table_title"></h2><table id="devTable"></table></div>
 </section>
 
 <section id="tab-readings" class="hidden">
@@ -350,19 +352,51 @@ async function loadComment() {
 let DEV;
 async function loadDevices() {
   DEV = await api('/api/devices?days=' + $('#hourDays').value);
-  const st = DEV.stats.filter(r=>r.count>=3);
-  chart('devChart', {type:'bar', data:{labels:st.map(r=>r.name),
-    datasets:[{data:st.map(r=>r.kwh_year), backgroundColor:C.accent, borderRadius:4}]},
-    options:{indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},
-      tooltip:{callbacks:{label:c=>{const r=st[c.dataIndex]; return [`${nf(r.kwh_year,0)} ${t('col_kwh_year')}`, `Ø ${nf(r.avg_w,0)} W`, `~${nf(r.eur_year,0)} ${t('col_eur_year')}`];}}}},
-      scales:{x:{beginAtZero:true, title:{display:true,text:t('col_kwh_year')}}, y:{grid:{display:false}}}}});
-  const base = Object.fromEntries(DEV.base.map(b=>[b.name, b.base_w]));
-  $('#devTable').innerHTML = `<tr><th>${t('col_device')}</th><th>${t('col_floor')}</th><th class=num>${t('col_kwh_day')}</th><th class=num>${t('col_avg_w')}</th>
-    <th class=num>${t('col_night_w')}</th><th class=num>${t('col_kwh_year')}</th><th class=num>${t('col_eur_year')}</th><th class=num>${t('col_days')}</th></tr>` +
-    DEV.stats.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.floor)}</td><td class=num>${nf(r.mean,2)}</td>
-    <td class=num>${nf(r.avg_w,0)}</td><td class=num>${base[r.name]!=null?nf(base[r.name],0):'–'}</td>
-    <td class=num>${nf(r.kwh_year,0)}</td><td class=num>${nf(r.eur_year,0)}</td><td class=num>${r.count}</td></tr>`).join('');
+  drawCosts();
   drawHourly();
+}
+
+// What each device costs at today's price, as a forecast: from the collector's counters (last 30
+// days) when there are any, else from the daily totals read from Shelly screenshots. The "base"
+// column is the night base load running all year: at most what switching the device off when
+// unused, or a frugal replacement, could save.
+function deviceRows() {
+  const floor = Object.fromEntries(DEV.stats.map(r => [r.name, r.floor]));
+  if (DEV.costs.length) return {source: 'collector', rows: DEV.costs.map(r => ({...r, floor: floor[r.name] ?? ''}))};
+  const price = DEV.price.energy_eur_kwh, base = Object.fromEntries(DEV.base.map(b => [b.name, b.base_w]));
+  return {source: 'shelly', rows: DEV.stats.filter(r => r.count >= 3).map(r => {
+    const eur_day = r.mean * price, bw = base[r.name] ?? null;
+    return {name: r.name, floor: r.floor, days: r.count, kwh_day: r.mean, avg_w: r.avg_w, base_w: bw, eur_day,
+            eur_month: eur_day * 365 / 12, eur_year: eur_day * 365, base_eur_year: bw == null ? null : bw * 24 * 365 / 1000 * price};
+  }).sort((a, b) => b.eur_year - a.eur_year)};
+}
+function drawCosts() {
+  const {source, rows} = deviceRows(), p = DEV.price;
+  const days = rows.length ? Math.max(...rows.map(r => r.days)) : 0;
+  $('#devHint').textContent = !rows.length ? t('cost_none') : [
+    t(source === 'collector' ? 'cost_hint_collector' : 'cost_hint_shelly', {days: nf(days, 0)}),
+    t('cost_price', {ct: nf(p.energy_eur_kwh * 100, 2)}) + (p.valid_from && p.valid_from !== EARLIEST ? ' ' + t('adv_from', {date: dateText(p.valid_from)}) : ''),
+    p.placeholder ? t('adv_placeholder') : ''].filter(Boolean).join(' · ');
+  chart('devChart', {type:'bar', data:{labels:rows.map(r=>r.name),
+    datasets:[{data:rows.map(r=>r.eur_year), backgroundColor:C.accent, borderRadius:4}]},
+    options:{indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>{const r=rows[c.dataIndex]; return [`~${nf(r.eur_year,0)} ${t('col_eur_year')} · ${nf(r.eur_month,2)} ${t('col_eur_month')}`,
+        `${nf(r.kwh_day * 365,0)} ${t('col_kwh_year')} · Ø ${nf(r.avg_w,0)} W`];}}}},
+      scales:{x:{beginAtZero:true, title:{display:true,text:t('col_eur_year')}}, y:{grid:{display:false}}}}});
+  const hasFloor = rows.some(r => r.floor), num = (v, d) => v == null ? '–' : nf(v, d);
+  const sum = k => rows.reduce((a, r) => a + (r[k] ?? 0), 0);
+  $('#devTable').innerHTML = !rows.length ? '' : `<tr><th>${t('col_device')}</th>${hasFloor ? `<th>${t('col_floor')}</th>` : ''}
+    <th class=num>${t('col_kwh_day')}</th><th class=num>${t('col_avg_w')}</th><th class=num>${t('col_night_w')}</th>
+    <th class=num>${t('col_eur_day')}</th><th class=num>${t('col_eur_month')}</th><th class=num>${t('col_eur_year')}</th>
+    <th class=num>${t('col_base_eur_year')}</th><th class=num>${t('col_days')}</th></tr>` +
+    rows.map(r => `<tr><td>${esc(r.name)}</td>${hasFloor ? `<td>${esc(r.floor)}</td>` : ''}<td class=num>${num(r.kwh_day,2)}</td>
+      <td class=num>${num(r.avg_w,0)}</td><td class=num>${num(r.base_w,0)}</td><td class=num>${num(r.eur_day,2)}</td>
+      <td class=num>${num(r.eur_month,2)}</td><td class=num><b>${num(r.eur_year,0)}</b></td><td class=num>${num(r.base_eur_year,0)}</td>
+      <td class=num>${num(r.days,0)}</td></tr>`).join('') +
+    `<tr><td><b>${t('total')}</b></td>${hasFloor ? '<td></td>' : ''}<td class=num><b>${nf(sum('kwh_day'),2)}</b></td>
+      <td class=num>${nf(sum('avg_w'),0)}</td><td class=num>${nf(sum('base_w'),0)}</td><td class=num><b>${nf(sum('eur_day'),2)}</b></td>
+      <td class=num><b>${nf(sum('eur_month'),2)}</b></td><td class=num><b>${nf(sum('eur_year'),0)}</b></td>
+      <td class=num>${nf(sum('base_eur_year'),0)}</td><td></td></tr>`;
 }
 
 // Devices in one hourly chart (a line each plus their total) and a daily stacked summary.
@@ -637,9 +671,15 @@ async function refreshStatus() {
   return s;
 }
 
+// One load per tab at a time: on a slow machine a load can outlast the 60 s refresh, and new
+// loads on top of it would pile up until the server is swamped.
+const LOADING = {};
 function load(tab) {
+  if (LOADING[tab]) return;
+  LOADING[tab] = true;
   ({overview:loadOverview, devices:loadDevices, readings:loadReadings, review:loadReview,
-    import:loadImport, collector:loadCollector, settings:loadSettings})[tab]().catch(e => console.error(e));
+    import:loadImport, collector:loadCollector, settings:loadSettings})[tab]()
+    .catch(e => console.error(e)).finally(() => { LOADING[tab] = false; });
 }
 
 // The server syncs with the collector in the background; when new data has arrived, the tabs that
