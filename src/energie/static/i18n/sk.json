@@ -35,7 +35,7 @@
   "commentary_working": "Gemma premýšľa…",
   "commentary_hint": "Gemma napíše komentár a odporúčania len z vypočítaných čísel.",
   "cov_title": "Elektrina: merané Shelly vs. nemeraný zvyšok",
-  "cov_hint": "kWh za 24 h; výška stĺpca = hlavný elektromer. Len dni, keď boli v Shelly všetky poschodia.",
+  "cov_hint": "kWh za 24 h medzi dvoma odpočtami elektromera; výška stĺpca = hlavný elektromer. Zásuvky z počítadiel zberača, inak zo screenshotov Shelly; len dni, keď merali všetky zásuvky.",
   "legend_shelly": "Shelly",
   "legend_unmetered": "Nemerané",
   "el_title": "Elektromer – denná spotreba",

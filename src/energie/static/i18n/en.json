@@ -35,7 +35,7 @@
   "commentary_working": "Gemma is thinking…",
   "commentary_hint": "Gemma comments on the computed numbers only and gives recommendations.",
   "cov_title": "Electricity: measured by Shelly vs. unmetered rest",
-  "cov_hint": "kWh per 24 h; bar height = main meter. Only days with every floor in Shelly.",
+  "cov_hint": "kWh per 24 h between two readings of the meter; bar height = main meter. The plugs from the collector's counters, else from the Shelly screenshots; only days when every plug was measured.",
   "legend_shelly": "Shelly",
   "legend_unmetered": "Unmetered",
   "el_title": "Electricity meter – daily use",

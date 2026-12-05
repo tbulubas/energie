@@ -35,7 +35,7 @@
   "commentary_working": "Gemma denkt nach…",
   "commentary_hint": "Gemma kommentiert nur die berechneten Zahlen und gibt Empfehlungen.",
   "cov_title": "Strom: Shelly gemessen vs. nicht gemessener Rest",
-  "cov_hint": "kWh pro 24 h; Säulenhöhe = Hauptzähler. Nur Tage, an denen alle Etagen in Shelly waren.",
+  "cov_hint": "kWh je 24 h zwischen zwei Zählerständen; Balkenhöhe = Hauptzähler. Die Steckdosen aus den Zählern des Sammlers, sonst aus den Shelly-Screenshots; nur Tage, an denen jede Steckdose gemessen hat.",
   "legend_shelly": "Shelly",
   "legend_unmetered": "Nicht gemessen",
   "el_title": "Stromzähler – Tagesverbrauch",

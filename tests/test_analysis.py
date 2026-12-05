@@ -147,6 +147,23 @@ def test_hourly_sums_are_kept_until_new_samples_arrive(con):
     assert A.counter_hourly(con)["kwh"].sum() == pytest.approx(0.090)
 
 
+def test_coverage_from_the_collector_between_meter_readings(con):
+    from datetime import datetime, timedelta
+    start = datetime(2026, 5, 1, 7, 0)
+    rows = [(f"{start + timedelta(hours=h):%Y-%m-%d %H:%M:%S}", n, w * h)          # 100 W + 150 W, 6 kWh a day
+            for h in range(2 * 24 + 1) for n, w in (("Fridge", 100.0), ("Office", 150.0))]
+    con.executemany("INSERT INTO shelly_counters(ts,name,total_wh) VALUES(?,?,?)", rows)
+    con.commit()
+    # the meter: 10 kWh a day; an older reading before the collector started is left out
+    add_readings(con, "electricity", [("2026-04-20 07:00", 900.0), ("2026-05-01 07:00", 1000.0),
+                                      ("2026-05-02 07:00", 1010.0), ("2026-05-03 07:00", 1020.0)])
+    cov = A.coverage(con)
+    assert [f"{d:%m-%d}" for d in cov["day"]] == ["05-02", "05-03"] and cov["full"].all()
+    assert cov["meter_kwh"].tolist() == pytest.approx([10, 10])
+    assert cov["shelly_kwh"].tolist() == pytest.approx([6, 6]) and cov["coverage"].tolist() == pytest.approx([0.6, 0.6])
+    assert A.summary(con, prices(con))["unmetered_mean_kwh"] == pytest.approx(4)
+
+
 def test_device_cost_per_day_month_and_year(con):
     from datetime import datetime, timedelta
 

@@ -120,9 +120,24 @@ def full_windows(con: sqlite3.Connection) -> set:
     return set(n[n == n.max()].index)
 
 
+COVERAGE_COLS = ["day", "meter_kwh", "shelly_kwh", "unmetered_kwh", "coverage", "full"]
+
+
 def coverage(con: sqlite3.Connection, tol_h: float = 3.0) -> pd.DataFrame:
-    """Each Shelly 24 h window next to the main meter's interval with about the same bounds:
-    how much of the house the plugs see, and the unmetered rest."""
+    """How much of the house the plugs see, per interval of the main meter, and the unmetered rest
+    (kWh per 24 h): from the collector's counters where they cover the interval, else from the
+    Shelly app's 24 h totals (screenshots); a day both have is taken from the collector."""
+    col, shots = collector_coverage(con), screenshot_coverage(con, tol_h)
+    if shots.empty:
+        return col
+    if col.empty:
+        return shots
+    shots = shots[~shots["day"].isin(col["day"])]
+    return pd.concat([shots, col]).sort_values("day").reset_index(drop=True)
+
+
+def screenshot_coverage(con: sqlite3.Connection, tol_h: float = 3.0) -> pd.DataFrame:
+    """Each Shelly 24 h window next to the main meter's interval with about the same bounds."""
     iv = meter_intervals(con, "electricity")
     tot = shelly(con, "total")
     full = full_windows(con)
@@ -137,7 +152,35 @@ def coverage(con: sqlite3.Connection, tol_h: float = 3.0) -> pd.DataFrame:
         rows.append({"day": s["window_end"].normalize(), "meter_kwh": r["per_24h"], "shelly_kwh": s["kwh"],
                      "unmetered_kwh": r["per_24h"] - s["kwh"], "coverage": s["kwh"] / r["per_24h"],
                      "full": s["window_end"] in full})
-    return pd.DataFrame(rows, columns=["day", "meter_kwh", "shelly_kwh", "unmetered_kwh", "coverage", "full"])
+    return pd.DataFrame(rows, columns=COVERAGE_COLS)
+
+
+def collector_coverage(con: sqlite3.Connection, days: int | None = None) -> pd.DataFrame:
+    """Each interval between two readings of the main meter (from the photos) against the plugs'
+    energy in the same hours, from the collector's counters. The hours are whole: the hour a
+    reading falls in is left out at both ends, which about cancels out and is little against a
+    day. An interval counts as `full` when every plug
+    reported through all of it (none was added or offline meanwhile)."""
+    iv = meter_intervals(con, "electricity")
+    h = counter_hours(con, days or COST_DAYS)
+    if iv.empty or h.empty:
+        return pd.DataFrame(columns=COVERAGE_COLS)
+    span = h.groupby("name").agg(first=("first", "min"), last=("last", "max"))
+    slack = pd.Timedelta(hours=1)
+    rows = []
+    for _, r in iv.iterrows():
+        if span["first"].min() > r["t0"] + slack or span["last"].max() < r["t1"] - slack:
+            continue                       # the counters do not reach back (or forward) that far
+        # the hours whose samples lie within the interval (an hour's energy ends with its samples)
+        inside = h[(h["first"] > r["t0"]) & (h["last"] <= r["t1"])]
+        if inside.empty:
+            continue
+        shelly_kwh = inside["kwh"].sum() / r["hours"] * 24
+        full = bool(((span["first"] <= r["t0"] + slack) & (span["last"] >= r["t1"] - slack)).all())
+        rows.append({"day": r["t1"].normalize(), "meter_kwh": r["per_24h"], "shelly_kwh": shelly_kwh,
+                     "unmetered_kwh": r["per_24h"] - shelly_kwh, "coverage": shelly_kwh / r["per_24h"],
+                     "full": full})
+    return pd.DataFrame(rows, columns=COVERAGE_COLS)
 
 
 def device_daily(con: sqlite3.Connection) -> pd.DataFrame:
