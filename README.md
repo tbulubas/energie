@@ -185,7 +185,8 @@ switch with the selector at the top right.
 **From a phone**: open the app in the home network (`http://<PC or Pi>:8510`; it has no login, so
 never forward the port to the internet). On *Readings*, *Photo of a meter* opens the camera; Gemma
 reads the picture at once (which meter, which reading), the checks test it, and the answer says
-whether it was stored or waits on *Review*. Without Gemma the photo waits for the *Import* tab. The
+whether it was stored or waits on *Review*. Without Gemma (the PC with Ollama off) the photo waits:
+the app checks every few minutes and reads waiting photos as soon as Gemma answers again. The
 time field below starts at "now" for a reading typed in. *Add to home screen* in the browser's menu
 puts an icon on the phone that opens *Readings*.
 

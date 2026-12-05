@@ -92,7 +92,7 @@
   "photo_stored": "✓ Gespeichert: {reading}",
   "photo_review": "⚠ Gelesen: {reading}, aber eine Prüfung schlug fehl; es wartet unter Prüfen:",
   "photo_failed": "✕ Das Foto konnte nicht gelesen werden:",
-  "photo_queued": "Das Foto ist gespeichert. Gemma ist gerade nicht erreichbar; später im Tab Import auslesen.",
+  "photo_queued": "Das Foto ist gespeichert. Gemma ist gerade nicht erreichbar; sobald sie wieder da ist, liest sie das Foto innerhalb weniger Minuten von selbst (oder im Tab Import auf „Mit Gemma lesen“ klicken).",
   "saved_reading": "✓ Gespeichert: {meter} {value}",
   "readings_hint": "Die ganze Zahl (hell) ist der Stand für den Versorger; die Nachkommastellen (grau) dienen nur den Berechnungen.",
   "method_manual": "manuell",

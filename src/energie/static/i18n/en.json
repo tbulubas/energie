@@ -92,7 +92,7 @@
   "photo_stored": "✓ Stored: {reading}",
   "photo_review": "⚠ Read {reading}, but it failed a check; it waits on Review:",
   "photo_failed": "✕ The photo could not be read:",
-  "photo_queued": "The photo is saved. Gemma is not reachable now; read it later on the Import tab.",
+  "photo_queued": "The photo is saved. Gemma is not reachable now; it reads the photo by itself within a few minutes of being back (or press Read with Gemma on the Import tab).",
   "saved_reading": "✓ Stored: {meter} {value}",
   "readings_hint": "The whole number (bright) is the reading to report to the supplier; the decimals (grey) are only used in the calculations.",
   "method_manual": "manual",

@@ -34,7 +34,7 @@ results waiting for review), `settings`.
 
 Key rules (details in `CLAUDE.md`): Python computes every number; checks before storing (a register
 never runs backwards, the daily increase stays below a limit, devices add up to rooms and rooms to the
-house); a counter that drops means a restarted plug and counts from 0.
+house); a counter that drops to less than half was reset and counts from 0, a small drop counts nothing.
 
 ## 3. Open questions
 

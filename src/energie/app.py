@@ -35,9 +35,28 @@ def _sync_minutes() -> float:
         con.close()
 
 
+def _auto_import() -> None:
+    """Photos and screenshots that arrived while Gemma was unreachable (the PC with Ollama off) are
+    read as soon as it answers again: the same import as the button on the Import tab."""
+    con = db.get_db()
+    try:
+        waiting = bool(importer.jobs(con))
+    finally:
+        con.close()
+    if not waiting:
+        return
+    with JOB_LOCK:
+        if JOB["running"] or not gemma.available():
+            return
+        JOB.update(running=True, done=0, total=0, log=[])
+    print("[import] Gemma is reachable: reading the waiting files")
+    _run_import(None)
+
+
 def _sync_loop(stop: threading.Event) -> None:
     """Sync at startup, then every `sync_minutes`. The collector keeps its data while the PC is off,
-    so a pause loses nothing: the next round fetches everything since the last one."""
+    so a pause loses nothing: the next round fetches everything since the last one. Each round also
+    reads the files waiting for Gemma, if it is reachable."""
     while not stop.is_set():
         try:
             with SYNC_LOCK:
@@ -51,6 +70,10 @@ def _sync_loop(stop: threading.Event) -> None:
                     con.close()
         except Exception as e:  # noqa: BLE001 - the collector may be off
             print("[sync] collector not reachable:", e)
+        try:
+            _auto_import()
+        except Exception as e:  # noqa: BLE001 - a failed read is reported per file; this is the rest
+            print("[import] automatic import failed:", e)
         try:
             wait = _sync_minutes() * 60
         except Exception:  # noqa: BLE001

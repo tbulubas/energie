@@ -92,7 +92,7 @@
   "photo_stored": "✓ Uložené: {reading}",
   "photo_review": "⚠ Prečítané {reading}, ale neprešlo kontrolou; čaká v Schválení:",
   "photo_failed": "✕ Fotku sa nepodarilo prečítať:",
-  "photo_queued": "Fotka je uložená. Gemma teraz nie je dostupná; prečítaš ju neskôr v Importe.",
+  "photo_queued": "Fotka je uložená. Gemma teraz nie je dostupná; keď bude, prečíta ju sama do pár minút (alebo v Importe klikni na Spracovať Gemmou).",
   "saved_reading": "✓ Uložené: {meter} {value}",
   "readings_hint": "Celé číslo (výrazne) je stav na nahlásenie dodávateľovi; desatinné miesta (sivé) slúžia len na výpočty.",
   "method_manual": "ručne",

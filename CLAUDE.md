@@ -69,8 +69,9 @@ every source file.
   app's rounding). Anything else goes to `pending_reads` for the *Review* tab. With `auto_accept`
   off everything goes there.
 - **Store counters, not power.** The collector stores the cumulative `aenergy.total` / `total_act`;
-  hourly energy is the difference (`counter_hourly()`), a drop means a restarted plug and counts
-  from 0. A collector outage loses resolution, never kWh.
+  hourly energy is the difference (`counter_hourly()`, summed in SQL and cached); a drop to less than
+  half means a reset counter and counts from 0, a small drop is a rebooted plug restoring an older
+  stored value and counts nothing. A collector outage loses resolution, never kWh.
 - **Sync is incremental**: `settings.sync_since` / `sync_gas_since`, `INSERT OR IGNORE`.
 - **Names from screenshots** are matched to known device/floor names (`importer.normalize()`): the app
   cuts long names with `…`.

@@ -120,8 +120,9 @@ end
    time in the local time zone of the Pi (the same as the PC).
 2. **An outage loses resolution, never kWh.** Energy in an hour is the difference of the counters
    (`analysis.counter_hourly()`); if the Pi or the Wi-Fi is down for a while, the next reading
-   still contains everything used meanwhile. A counter that drops (the plug restarted) counts
-   from 0 again.
+   still contains everything used meanwhile. A counter that drops to less than half (it was
+   reset) counts from 0 again; a small drop (a rebooted plug restoring a slightly older stored
+   value) counts nothing.
 3. **Sync is incremental and idempotent.** The app remembers the last time it fetched
    (`settings.sync_since`, `sync_gas_since`) and asks only for newer rows, in pages of 20 000;
    `INSERT OR IGNORE` makes a repeated fetch harmless. The background loop and the *Sync* button

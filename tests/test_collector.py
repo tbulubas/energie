@@ -104,6 +104,19 @@ def test_app_syncs_incrementally(collector, con):
     srv.shutdown()
 
 
+def test_waiting_photos_are_read_when_gemma_answers(con, monkeypatch):
+    from energie import app as app_module, gemma
+    (db.folder(con, "photos_dir") / "IMG_20260502_070000123.jpg").write_bytes(b"photo")
+    monkeypatch.setattr(gemma, "read_meter", lambda data, **kw: {
+        "meter": "gas", "digits": "00100900", "black_digits": "00100", "red_digits": "900", "rolling": False, "value": 100.9})
+    app_module._auto_import()                                  # Gemma off (conftest): the photo waits
+    assert con.execute("SELECT COUNT(*) FROM pending_reads").fetchone()[0] == 0
+    monkeypatch.setattr(gemma, "available", lambda: True)
+    app_module._auto_import()                                  # Gemma back: read at once
+    assert con.execute("SELECT status FROM pending_reads").fetchone()[0] in ("accepted", "pending")
+    assert app_module.JOB["running"] is False and app_module.JOB["done"] == 1
+
+
 def test_app_syncs_in_a_loop_until_stopped(con, monkeypatch):
     from energie import app as app_module
     db.set_setting(con, "collector_url", "http://127.0.0.1:9")

@@ -238,18 +238,22 @@ def cost_outlook(con: sqlite3.Connection, p: Prices, day: date | None = None) ->
 
 # Energy per device and hour, summed by SQLite: the collector stores a sample per plug and minute
 # (half a million rows a month for a dozen plugs), far too many to load into pandas on a Pi. The
-# energy of a step is the difference to the previous sample of the same plug; a counter that drops
-# (plug restarted) starts again from 0, so then the new value is the increase. The first sample of
-# a plug in the window has no previous one and adds nothing (TOTAL() of NULL is 0), but it starts
-# the time covered. `first`/`last`: the first and last sample of that hour.
+# energy of a step is the difference to the previous sample of the same plug. A counter that drops
+# to less than half (a plug whose counter was reset) starts again from 0, so the new value is the
+# increase; a small drop is a plug that rebooted and restored a slightly older stored value (e.g.
+# 12345.678 -> 12345.0 Wh): no energy, not the whole counter. The first sample of a plug in the
+# window has no previous one and adds nothing (TOTAL() of NULL is 0), but it starts the time
+# covered. `first`/`last`: the first and last sample of that hour.
 HOURLY_SQL = """
 WITH s AS (
     SELECT name, ts, total_wh,
-           total_wh - LAG(total_wh) OVER (PARTITION BY name ORDER BY ts) AS d
+           LAG(total_wh) OVER (PARTITION BY name ORDER BY ts) AS prev
     FROM shelly_counters
     WHERE ts >= (SELECT datetime(MAX(ts), ?) FROM shelly_counters))
 SELECT substr(ts, 1, 13) AS hour, name,
-       TOTAL(CASE WHEN d < 0 THEN total_wh ELSE d END) / 1000.0 AS kwh,
+       TOTAL(CASE WHEN total_wh >= prev THEN total_wh - prev
+                  WHEN total_wh < prev * 0.5 THEN total_wh
+                  ELSE 0 END) / 1000.0 AS kwh,
        MIN(ts) AS first, MAX(ts) AS last
 FROM s
 GROUP BY name, substr(ts, 1, 13)

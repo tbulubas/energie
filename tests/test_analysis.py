@@ -129,6 +129,16 @@ def test_counter_reset_is_an_increase_from_zero(con):
     assert h.iloc[0] == pytest.approx(0.052) and h.iloc[1] == pytest.approx(0.038)
 
 
+def test_a_small_drop_is_a_restored_counter_not_a_restart(con):
+    # a plug unplugged for a while comes back with a slightly older stored value
+    con.executemany("INSERT INTO shelly_counters(ts,name,total_wh) VALUES(?,?,?)", [
+        ("2026-05-01 10:00:00", "Fridge", 9000.0), ("2026-05-01 10:30:00", "Fridge", 9020.194),
+        ("2026-05-01 10:45:00", "Fridge", 9020.0), ("2026-05-01 11:15:00", "Fridge", 9050.0)])
+    con.commit()
+    h = A.counter_hourly(con).set_index("hour")["kwh"]
+    assert h.iloc[0] == pytest.approx(0.020194) and h.iloc[1] == pytest.approx(0.030)   # not 9 kWh
+
+
 def test_hourly_sums_are_kept_until_new_samples_arrive(con):
     add = lambda rows: (con.executemany("INSERT INTO shelly_counters(ts,name,total_wh) VALUES(?,?,?)", rows), con.commit())
     add([("2026-05-01 10:00:00", "Fridge", 0), ("2026-05-01 10:30:00", "Fridge", 30)])
